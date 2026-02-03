@@ -1,0 +1,138 @@
+Часть 1. Архитектура компонента
+
+Структура компонентов
+QuestionCard
+            |
+            --QuestionStem (TipTapRenderer + KaTeX)
+            --AnswerOptions
+                           |
+                           AnswerOption (radio / button)
+            --ActionBar
+                       |
+                       --CheckAnswerButton
+            --Explanation (conditional)
+
+
+СОСТОНЯНИЕ:
+
+Локально (QuestionCard):
+            selectedAnswerId
+            isChecked
+            isChecking (loading / debounce / защита от дабл-клика)
+
+Глобально:
+            demoMode
+            userAccess / isPaid // есть ли оплата/доступ
+            questionId (если управляется выше)
+
+Где что хранится
+            selectedAnswer — локально, т.к. относится только к текущей карточке
+            isChecked — локально
+            результат проверки (isCorrect) — локально, либо приходит из API
+            demo-режим — глобально (context / store)
+
+Что сбрасывается при смене questionId (через useEffect([questionId])):
+
+    selectedAnswer = null
+    isChecked = false
+    isChecking = false
+
+
+Что будет, если пользователь кликает очень быстро
+
+Защита:
+
+Кнопка Check Answer будет disabled, пока:
+
+    нет выбранного ответа
+    идёт isChecking
+    уже isChecked === true
+
+API-вызов либо идемпотентный либо локально блокируем повторные клики
+UI не должен отправлять несколько check-запросов
+
+
+
+Часть 2. Псевдокод логики
+    // состояние
+    selectedAnswerId = null
+    isChecked = false
+    isChecking = false
+    isCorrect = null
+
+    checkButtonDisabled =
+      !selectedAnswerId || isChecked || isChecking
+
+    // Обработчики
+    onSelectAnswer(answerId):
+      if (!isChecked) {
+            selectedAnswerId = answerId
+      }
+
+    onCheckAnswer():
+      if (!checkButtonDisabled) {
+          isChecking = true
+
+          result = api.checkAnswer(questionId, selectedAnswerId)
+
+          isCorrect = result.isCorrect
+          isChecked = true
+          isChecking = false
+      }
+
+    onQuestionChange():
+      // сбрасываем при смене вопрса
+      selectedAnswerId = null
+      isChecked = false
+      isChecking = false
+      isCorrect = null
+
+
+ОТОБРАЖЕНИЕ
+if (!isChecked):
+  // скрываем Explanation
+
+if (isChecked && explanationExists):
+  // показываем Explanation
+
+if (!selectedAnswer):
+  // дисайблим Check button
+
+
+Часть 3. Edge cases и UX
+
+1. если explanation отсутствует
+    После check показать текст:
+    «Пояснение к этому вопросу недоступно»
+    UI не ломается
+    Пустых блоков нет
+
+2. если в stem только формулы
+    TipTapRenderer рендерит KaTeX-ноды
+    Центрирование
+    Увеличенный line-height
+    Нет лишних отступов под “текст”
+
+3. если очень длинный текст в stem
+    max-width
+    readable line-height
+    скролл страницы, не внутри карточки
+    mobile: без fixed heights
+
+4. если KaTeX упал с ошибкой
+То graceful fallback:
+    текст: «Не удалось отобразить формулу»
+    лог ошибки в Sentry
+    остальной контент продолжает работать
+
+5. если пользователь меняет ответ после check
+    ответы disabled после check
+    tooltip:
+    «Для  изменения ответа, перейдите к следующему вопросу»
+    (как вариант можно разрешить change и сбрасывать check, но это сложнее)
+
+6. Demo режим
+  Поведение:
+        explanation заблюрен а поверх blur текст: Пояснение доступно в полной версии
+  CTA: кнопка «Открыть полный доступ» ведёт на оплату / апгрейд
+
